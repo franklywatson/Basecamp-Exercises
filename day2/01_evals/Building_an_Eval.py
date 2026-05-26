@@ -484,26 +484,56 @@ inspect_task(results, "price_jeans")
 baseline = run_eval(run_agent, tasks, num_runs=5)
 print_summary(baseline)
 
-# Implement the LLM-as-judge grader
+JUDGE_SYSTEM_PROMPT = """You are an eval grader. You will receive:
+- The original user query
+- An AI agent's response to that query
+- A criterion to evaluate
+
+Judge whether the agent's response meets the criterion. Focus only on the
+specific criterion provided, not on overall response quality.
+
+Respond with exactly one of these on the first line:
+PASS - if the criterion is clearly met
+FAIL - if the criterion is not met or only partially met
+
+Then on the next line, give a brief reason (one sentence)."""
+
 
 def grade_llm_judge(result, check, context=None):
-    # TODO: Implement this grader
-    #
-    # Step 1: Build the judge prompt
-    #   - Include: context["query"], result["final_text"], and the check criterion
-    #   - Ask the judge to respond with PASS or FAIL on the first line, then a reason
-    #
-    # Step 2: Call Claude
-    #   - response = client.messages.create(model="claude-haiku-4-5-20241022", ...)
-    #
-    # Step 3: Parse the response
-    #   - Check if the first line contains "PASS" or "FAIL"
-    #   - Return {"score": 1.0, "reason": "..."} or {"score": 0.0, "reason": "..."}
-    pass
+    query = context["query"] if context else "Unknown query"
+
+    judge_prompt = f"""Original query: {query}
+
+Agent's response: {result["final_text"]}
+
+Criterion: {check}"""
+
+    try:
+        judge_response = client.messages.create(
+            model="claude-haiku-4-5-20251001",
+            max_tokens=150,
+            temperature=0.0,
+            system=JUDGE_SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": judge_prompt}],
+        )
+        judge_text = judge_response.content[0].text.strip()
+        first_line = judge_text.split("\n")[0].strip().upper()
+        reason = judge_text.split("\n", 1)[1].strip() if "\n" in judge_text else judge_text
+
+        if "PASS" in first_line:
+            return {"score": 1.0, "reason": f"LLM judge: {reason}"}
+        elif "FAIL" in first_line:
+            return {"score": 0.0, "reason": f"LLM judge: {reason}"}
+        else:
+            return {"score": 0.0, "reason": f"LLM judge unparseable: {judge_text[:200]}"}
+
+    except Exception as e:
+        return {"score": 0.0, "reason": f"LLM judge error: {e}"}
 
 
 # Register it so the runner can use it
 GRADER_REGISTRY["llm_judge"] = grade_llm_judge
+print(f"Graders now available: {list(GRADER_REGISTRY.keys())}")
 
 # Add tasks that use the LLM-as-judge grader and combine with the main suite
 
