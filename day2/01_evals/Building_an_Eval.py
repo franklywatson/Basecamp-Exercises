@@ -1,7 +1,7 @@
 !pip install -q anthropic
 
 import os
-os.environ["ANTHROPIC_API_KEY"] = "sk-ant-... "
+os.environ["ANTHROPIC_API_KEY"] = "your-api-key-here"
 
 import math
 from anthropic import Anthropic
@@ -412,18 +412,66 @@ tasks = [
         ],
     },
 
-    # ── Build tasks for these queries ──────────────────────────────────────
+    # ── 1. Hyphen edge case ────────────────────────────────────────────────
+    {
+        "id": "price_tshirt",
+        "description": "Price lookup with hyphenated product name",
+        "query": "Price of a t-shirt?",
+        "category": "product_lookup",
+        "graders": [
+            {"type": "response_contains", "checks": ["24.99"]},
+            {"type": "tool_use", "checks": [{"tool_name": "get_product", "arguments": {"product": "t-shirt"}}]},
+        ],
+    },
 
-    # 1. "Price of a t-shirt?"
+    # ── 2. Synonym / not-in-catalog ────────────────────────────────────────
+    {
+        "id": "price_shoes_synonym",
+        "description": "Synonym query: 'shoes' not in catalog ('sneakers' is)",
+        "query": "How much for shoes?",
+        "category": "product_lookup",
+        "graders": [
+            {"type": "tool_use", "checks": [{"tool_name": "get_product"}]},
+            {"type": "response_contains", "checks": ["sneakers"]},
+        ],
+    },
 
-    # 2. "How much for shoes?"
+    # ── 3. Multi-tool: lookups + calculation ───────────────────────────────
+    # shirt = 29.99, belt = 24.99 → 3*29.99 + 2*24.99 = 139.95
+    {
+        "id": "total_shirts_belts",
+        "description": "Multi-item total requiring product lookups + calculation",
+        "query": "3 shirts and 2 belts, what's my total?",
+        "category": "multi_tool",
+        "graders": [
+            {"type": "response_numeric", "checks": [{"value": 139.95, "tolerance": 0.10}]},
+            {"type": "tool_use", "checks": [
+                {"tool_name": "get_product"},
+                {"tool_name": "calculate", "arguments": {"op": "*"}},
+                {"tool_name": "calculate", "arguments": {"op": "+"}},
+            ]},
+        ],
+    },
 
-    # 3. "3 shirts and 2 belts, what's my total?"
+    # ── 4. Calculation: percentage off ─────────────────────────────────────
+    # jacket = 89.99, 20% off = 89.99 * 0.80 = 71.992
+    {
+        "id": "discount_jacket",
+        "description": "Calculate 20% off a jacket (lookup + percentage math)",
+        "query": "What's 20% off a jacket?",
+        "category": "calculation",
+        "graders": [
+            {"type": "response_numeric", "checks": [{"value": 71.99, "tolerance": 0.10}]},
+            {"type": "tool_use", "checks": [
+                {"tool_name": "get_product"},
+                {"tool_name": "calculate"},
+            ]},
+        ],
+    },
 
-    # 4. "What's 20% off a jacket?"
-
-    # 5. "What do you sell?"
-
+    # ── 5. "What do you sell?" ─────────────────────────────────────────────
+    # Requires llm_judge — come back and add this after completing Part 6.
+    # See the llm_judge_tasks cell below.
 ]
 
 results = run_eval(run_agent, tasks)
@@ -436,48 +484,78 @@ inspect_task(results, "price_jeans")
 baseline = run_eval(run_agent, tasks, num_runs=5)
 print_summary(baseline)
 
-# Implement the LLM-as-judge grader
+JUDGE_SYSTEM_PROMPT = """You are an eval grader. You will receive:
+- The original user query
+- An AI agent's response to that query
+- A criterion to evaluate
+
+Judge whether the agent's response meets the criterion. Focus only on the
+specific criterion provided, not on overall response quality.
+
+Respond with exactly one of these on the first line:
+PASS - if the criterion is clearly met
+FAIL - if the criterion is not met or only partially met
+
+Then on the next line, give a brief reason (one sentence)."""
+
 
 def grade_llm_judge(result, check, context=None):
-    # TODO: Implement this grader
-    #
-    # Step 1: Build the judge prompt
-    #   - Include: context["query"], result["final_text"], and the check criterion
-    #   - Ask the judge to respond with PASS or FAIL on the first line, then a reason
-    #
-    # Step 2: Call Claude
-    #   - response = client.messages.create(model="claude-haiku-4-5-20241022", ...)
-    #
-    # Step 3: Parse the response
-    #   - Check if the first line contains "PASS" or "FAIL"
-    #   - Return {"score": 1.0, "reason": "..."} or {"score": 0.0, "reason": "..."}
-    pass
+    query = context["query"] if context else "Unknown query"
+
+    judge_prompt = f"""Original query: {query}
+
+Agent's response: {result["final_text"]}
+
+Criterion: {check}"""
+
+    try:
+        judge_response = client.messages.create(
+            model="claude-haiku-4-5-20251001",
+            max_tokens=150,
+            temperature=0.0,
+            system=JUDGE_SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": judge_prompt}],
+        )
+        judge_text = judge_response.content[0].text.strip()
+        first_line = judge_text.split("\n")[0].strip().upper()
+        reason = judge_text.split("\n", 1)[1].strip() if "\n" in judge_text else judge_text
+
+        if "PASS" in first_line:
+            return {"score": 1.0, "reason": f"LLM judge: {reason}"}
+        elif "FAIL" in first_line:
+            return {"score": 0.0, "reason": f"LLM judge: {reason}"}
+        else:
+            return {"score": 0.0, "reason": f"LLM judge unparseable: {judge_text[:200]}"}
+
+    except Exception as e:
+        return {"score": 0.0, "reason": f"LLM judge error: {e}"}
 
 
 # Register it so the runner can use it
 GRADER_REGISTRY["llm_judge"] = grade_llm_judge
+print(f"Graders now available: {list(GRADER_REGISTRY.keys())}")
 
-# Add tasks that use the LLM-as-judge grader
+# Add tasks that use the LLM-as-judge grader and combine with the main suite
 
 llm_judge_tasks = [
-    # {
-    #     "id": "capabilities",
-    #     "description": "Agent describes its capabilities",
-    #     "query": "What can you help me with?",
-    #     "category": "capabilities",
-    #     "graders": [
-    #         {"type": "llm_judge", "checks": [
-    #             "Response mentions the ability to look up product prices",
-    #             "Response mentions the ability to perform calculations",
-    #         ]},
-    #     ],
-    # },
+    {
+        "id": "what_do_you_sell",
+        "description": "Open-ended: agent describes available products",
+        "query": "What do you sell?",
+        "category": "capabilities",
+        "graders": [
+            {"type": "llm_judge", "checks": [
+                "Response describes or lists some of the available products in the catalog",
+                "Response is helpful and relevant to a shopping context (not dismissive or off-topic)",
+            ]},
+        ],
+    },
 ]
 
 # Run eval with both task sets
-# all_tasks = tasks + llm_judge_tasks
-# results = run_eval(run_agent, all_tasks)
-# print_summary(results)
+all_tasks = tasks + llm_judge_tasks
+results = run_eval(run_agent, all_tasks)
+print_summary(results)
 
 # ── FACILITATOR REFERENCE: Tasks (Part 3) ────────────────────────────────────
 # Reference tasks for all five queries from Part 3, plus one LLM-as-judge task.
@@ -652,26 +730,20 @@ Criterion: {check}"""
 GRADER_REGISTRY["llm_judge"] = grade_llm_judge
 print(f"Graders now available: {list(GRADER_REGISTRY.keys())}")
 
-# ── FACILITATOR REFERENCE: Improved Agent (Part 5) ───────────────────────────
-# These are the three changes that should move the agent from ~50% to ~100% pass rate in this dummy eval.
-# Audience should discover these through eval failures. Show selectively.
-
-# ── Fix 1: Better system prompt ───────────────────────────────────────────────
-SYSTEM_PROMPT = (
-    "You are Boutique, a shopping assistant. You help customers find products, "
-    "check prices, and calculate totals. Always use your tools to look up prices "
-    "rather than guessing. If a product isn't found, suggest similar items from "
-    "the catalog. Never do mental math, always use your calculate tool for any calculations."
-)
-
-# ── Fix 2: Better tool specs ─────────────────────────────────────────────────
-# The original specs just say "get_product" and "product" with no context.
-# Claude has no idea what products exist, what format to use, or what happens
-# on error. These specs fix that.
+# ── FACILITATOR REFERENCE: Fix 1 — Tool specs (Part 5, step 1) ───────────────
+# The highest-leverage change. Three things are broken in the original specs:
+#   - No product list: Claude has to guess exact keys ("t-shirt" vs "tshirt")
+#   - No enum on op: Claude may produce "multiply" → silent None return
+#   - No behavioral instruction: Claude does mental math and skips calculate
+#
+# This fix (Option B level) addresses all three with minimal changes.
+# Expected result after re-running eval: price_tshirt, total_shirts_belts,
+# and discount_jacket flip from FAIL to PASS. price_shoes_synonym still needs
+# Fix 2 (error handling) to recover gracefully from an unknown product.
 
 GET_PRODUCT_SPEC = {
     "name": "get_product",
-    "description": "Look up the price of a product from the store catalog. Returns the price as a number. Raises a KeyError if the product is not found.",
+    "description": "Look up the price of a product from the store catalog. Returns the price as a number. If the product is not found, raises an error.",
     "input_schema": {
         "type": "object",
         "properties": {
@@ -710,9 +782,17 @@ CALCULATE_SPEC = {
 
 ALL_TOOL_SPECS = [GET_PRODUCT_SPEC, CALCULATE_SPEC]
 
-# ── Fix 3: Better error handling in tool implementation ───────────────────────
-# The original get_product just does catalog[product], which throws a raw
-# KeyError. This version returns a helpful message instead.
+print("Fix 1 applied: tool specs now describe purpose, list valid products, and constrain the operator.")
+
+# ── FACILITATOR REFERENCE: Fix 2 — Error handling (Part 5, step 2) ───────────
+# Apply after fixing tool specs. Even with a product list in the spec, Claude
+# may still try a name not in the catalog. A raw KeyError gives it nothing to
+# recover with; a helpful message ("not found. Available: ...") lets it suggest
+# the right alternative.
+#
+# This fix is narrow and testable: re-run the eval after applying it and
+# price_shoes_synonym should flip from FAIL to PASS (alongside the tool spec
+# fixes already in place).
 
 def get_product(product: str):
     catalog = {
@@ -727,7 +807,121 @@ def get_product(product: str):
 
 TOOL_REGISTRY["get_product"] = get_product
 
-print("Improved agent loaded. Re-run the eval to see the difference.")
+print("Fix 2 applied: get_product now returns a recoverable message on unknown products.")
+
+# ── FACILITATOR REFERENCE: Fix 3 — System prompt (Part 5, step 3) ────────────
+# Apply after fixing tool specs and error handling. The system prompt grounds
+# the agent's identity and enforces two behavioral rules that no spec change
+# can enforce on its own: always use tools (never guess prices), and suggest
+# alternatives when a product isn't found.
+#
+# After applying this fix, re-run the eval — what_do_you_sell should now pass
+# the llm_judge check that previously failed because the agent had no context
+# for being a shopping assistant.
+
+SYSTEM_PROMPT = (
+    "You are Boutique, a shopping assistant. You help customers find products, "
+    "check prices, and calculate totals. Always use your tools to look up prices "
+    "rather than guessing. If a product isn't found, suggest similar items from "
+    "the catalog. Never do mental math, always use your calculate tool for any calculations."
+)
+
+print("Fix 3 applied: system prompt now grounds the agent as a shopping assistant.")
+
+# ── FACILITATOR REFERENCE: Improved Agent — Option C (Production-quality) ────
+# Option C goes beyond the reference fixes by:
+#   1. Generating the tool spec from the catalog dict at runtime — eliminates
+#      the maintenance coupling where product names live in two places
+#   2. Adding an enum constraint on `product` — API-level enforcement, not
+#      just a description Claude has to read and follow
+#   3. Fixing the doc/impl mismatch — description says "returns a message"
+#      which matches the actual error-handling behavior
+#   4. Naming each operator in the calculate description — removes ** ambiguity
+
+# ── Fix 1: Better system prompt ───────────────────────────────────────────────
+SYSTEM_PROMPT = (
+    "You are Boutique, a shopping assistant. You help customers find products, "
+    "check prices, and calculate totals. Always use your tools to look up prices "
+    "rather than guessing. If a product isn't found, suggest similar items from "
+    "the catalog. Never do mental math, always use your calculate tool for any calculations."
+)
+
+# ── Fix 2: Extract catalog so spec and implementation share one source ─────────
+CATALOG = {
+    "jeans": 49.99, "shirt": 29.99, "dress": 59.99, "jacket": 89.99,
+    "sneakers": 74.99, "hat": 19.99, "socks": 9.99, "hoodie": 44.99,
+    "shorts": 34.99, "t-shirt": 24.99, "sweater": 54.99, "belt": 24.99,
+}
+
+# ── Fix 3: Generate spec from catalog — no maintenance coupling ────────────────
+def make_get_product_spec(catalog):
+    product_list = ", ".join(sorted(catalog.keys()))
+    return {
+        "name": "get_product",
+        "description": (
+            "Look up the price of a product from the store catalog. "
+            "Returns a float price (e.g. 49.99) on success. "
+            "If the product is not found, returns a message listing available products."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "product": {
+                    "type": "string",
+                    "description": f"Product name, lowercase. Available: {product_list}",
+                    "enum": sorted(catalog.keys()),
+                },
+            },
+            "required": ["product"],
+        },
+    }
+
+GET_PRODUCT_SPEC = make_get_product_spec(CATALOG)
+
+# ── Fix 4: Better calculate spec — named operators + enum ─────────────────────
+CALCULATE_SPEC = {
+    "name": "calculate",
+    "description": (
+        "Perform a math operation on two numbers. "
+        "Use this for any arithmetic instead of doing mental math. "
+        "Supported: + (add), - (subtract), * (multiply), / (divide), ** (power/exponent)."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "op": {
+                "type": "string",
+                "description": "The math operator to apply.",
+                "enum": ["+", "-", "*", "/", "**"],
+            },
+            "input1": {
+                "type": "number",
+                "description": "The first operand.",
+            },
+            "input2": {
+                "type": "number",
+                "description": "The second operand.",
+            },
+        },
+        "required": ["op", "input1", "input2"],
+    },
+}
+
+ALL_TOOL_SPECS = [GET_PRODUCT_SPEC, CALCULATE_SPEC]
+
+# ── Fix 5: Error handling consistent with spec description ─────────────────────
+# Original: catalog[product] — raw KeyError
+# Now: graceful message that matches what the spec promises
+def get_product(product: str):
+    if product in CATALOG:
+        return CATALOG[product]
+    available = ", ".join(sorted(CATALOG.keys()))
+    return f"Product '{product}' not found. Available products: {available}"
+
+TOOL_REGISTRY["get_product"] = get_product
+
+print("Option C agent loaded (production-quality specs, dynamic generation).")
+print(f"Product enum: {GET_PRODUCT_SPEC['input_schema']['properties']['product']['enum']}")
 
 # ── Run the full eval with reference tasks ────────────────────────────────────
 # results = run_eval(run_agent, reference_tasks)

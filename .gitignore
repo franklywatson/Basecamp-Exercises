@@ -1,0 +1,14 @@
+# Jupyter
+.ipynb_checkpoints/
+
+# Eval output
+eval_results/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# macOS
+.DS_Store
