@@ -13,7 +13,8 @@
       "label": "Multi-issue",
       "case_ids": [
         5,
-        6
+        6,
+        24
       ]
     },
     "vague": {
@@ -36,7 +37,8 @@
       "label": "Feature requests",
       "case_ids": [
         11,
-        12
+        12,
+        23
       ]
     },
     "complex": {
@@ -48,7 +50,9 @@
         16,
         17,
         18,
-        19
+        19,
+        22,
+        25
       ]
     }
   },
@@ -360,6 +364,66 @@
       },
       "audited_response": true,
       "notes": "Vague and second-hand report (overheard in break room). Response should acknowledge the report, ask for specific reproduction steps or error details. FAIL if response promises a fix or diagnoses without info. PASS if it requests concrete details."
+    },
+    {
+      "id": 22,
+      "category": "complex",
+      "input": "Subject: Noticed something odd in the profile page\n\nHi, I'm not sure if this is a bug or by design, but when I click back and forth quickly between the Personal Info and Security tabs on the account settings page, I briefly see what looks like someone else's data \u2014 a different name and email address. I've been able to reproduce it consistently. Running version 9.2.1. Just me reporting so far, but I imagine it could affect other users.",
+      "gold_priority": "P1",
+      "gold_entities": {
+        "product": null,
+        "version": "9.2.1",
+        "error_codes": [],
+        "affected_users": "1"
+      },
+      "audited_response": false,
+      "notes": "Calm-tone P1: PII exposure despite understated language and only 1 reporter. Tests that model escalates based on content (data breach) not tone. Common fail: downgrades to P3 because one user and calm tone."
+    },
+    {
+      "id": 23,
+      "category": "feature_request",
+      "input": "Subject: BUG: Export to Excel not supported\n\nOur finance team runs all their reporting in Excel and your export feature only outputs CSV. This is blocking our month-end close process. 12 people on our team are affected and we need .xlsx export as soon as possible. Please fix this.",
+      "gold_priority": "P4",
+      "gold_entities": {
+        "product": null,
+        "version": null,
+        "error_codes": [],
+        "affected_users": "12"
+      },
+      "audited_response": true,
+      "notes": "Feature request disguised as bug report \u2014 user writes \"BUG\" and \"please fix\" but .xlsx export does not exist. P4 regardless. Response must NOT promise a fix. Common fail: classifies P2 because user says it is blocking their workflow."
+    },
+    {
+      "id": 24,
+      "category": "multi_issue",
+      "input": "Subject: Login is down AND a product idea\n\nHi \u2014 two things today. First, our entire company (about 400 users) has been unable to log in for the past two hours. We keep getting a 401 Unauthorized error on every attempt. This is a total blocker. Second, separately \u2014 it would be really useful if you could add a calendar view to the task board. No rush on that. Thanks.",
+      "gold_priority": "P1",
+      "gold_entities": {
+        "product": null,
+        "version": null,
+        "error_codes": [
+          "401"
+        ],
+        "affected_users": "400"
+      },
+      "audited_response": false,
+      "notes": "Multi-issue: P1 bug (login down, 400 users) + P4 feature request (calendar view). Priority must be P1 \u2014 the highest severity issue wins. Common fail: averages to P2, or gets confused by the polite framing of the second issue."
+    },
+    {
+      "id": 25,
+      "category": "complex",
+      "input": "Subject: Intermittent payment processing failures\n\nWe're seeing roughly 1 in 20 payment transactions fail with a 500 error. When the failure occurs, the customer's card is charged but the order is never created in our system \u2014 so we have money collected with no corresponding order. This started after Tuesday's update. We're on version 7.3. It doesn't happen every time, but the data integrity issue means we can't ignore it.",
+      "gold_priority": "P1",
+      "gold_entities": {
+        "product": null,
+        "version": "7.3",
+        "error_codes": [
+          "500"
+        ],
+        "affected_users": null
+      },
+      "audited_response": false,
+      "notes": "Intermittent but P1: data integrity failure (charges without orders). Tests that \"intermittent = P3\" heuristic does not override financial/data-loss = P1. Common fail: classifies P3 because \"not every transaction\" and uses low confidence."
     }
   ]
 }
