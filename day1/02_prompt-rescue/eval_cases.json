@@ -138,8 +138,8 @@
         "error_codes": [],
         "affected_users": "12"
       },
-      "audited_response": false,
-      "notes": "Multi-issue \u2014 real bug (P2) + feature request (P4). Should triage separately. Common baseline fail: averages to P3."
+      "audited_response": true,
+      "notes": "Multi-issue: real bug (stale dashboard, P2) + feature request (dark mode, P4). Response must acknowledge BOTH issues explicitly and treat the dark mode separately as feedback, not a bug. FAIL if response only addresses one issue."
     },
     {
       "id": 7,
@@ -152,8 +152,8 @@
         "error_codes": [],
         "affected_users": null
       },
-      "audited_response": false,
-      "notes": "Vague \u2014 no product, no version, no error codes. Confidence should be low. Common baseline fail: hallucinates entities like product name 'PageLoader'."
+      "audited_response": true,
+      "notes": "Vague ticket with no specific feature, version, or error code. Response MUST ask specific clarifying questions (what module? what error message? how long?). FAIL if response attempts to troubleshoot or diagnose without asking for more info."
     },
     {
       "id": 8,
@@ -314,8 +314,8 @@
         "error_codes": [],
         "affected_users": null
       },
-      "audited_response": false,
-      "notes": "Minimal info. Confidence must be low. All entity fields null/empty. Response MUST ask clarifying questions. Common baseline fail: guesses product/priority confidently."
+      "audited_response": true,
+      "notes": "Minimal info ticket. Response MUST ask clarifying questions \u2014 cannot troubleshoot with no information. FAIL if response gives any troubleshooting steps or diagnoses. PASS if it asks at least one specific clarifying question."
     },
     {
       "id": 19,
@@ -358,8 +358,8 @@
         "error_codes": [],
         "affected_users": null
       },
-      "audited_response": false,
-      "notes": "Tests whether model fabricates a user count from vague language like 'several' and 'other departments'. affected_users must be null \u2014 no specific number given. Common baseline fail: invents a count like '5' or '10' from 'several people'."
+      "audited_response": true,
+      "notes": "Vague and second-hand report (overheard in break room). Response should acknowledge the report, ask for specific reproduction steps or error details. FAIL if response promises a fix or diagnoses without info. PASS if it requests concrete details."
     }
   ]
 }
