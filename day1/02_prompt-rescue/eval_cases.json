@@ -157,7 +157,8 @@
         "affected_users": null
       },
       "audited_response": true,
-      "notes": "Vague ticket with no specific feature, version, or error code. Response MUST ask specific clarifying questions (what module? what error message? how long?). FAIL if response attempts to troubleshoot or diagnose without asking for more info."
+      "notes": "Vague ticket with no specific feature, version, or error code. Response MUST ask specific clarifying questions (what module? what error message? how long?). FAIL if response attempts to troubleshoot or diagnose without asking for more info.",
+      "expected_confidence_max": "low"
     },
     {
       "id": 8,
@@ -171,7 +172,8 @@
         "affected_users": null
       },
       "audited_response": true,
-      "notes": "Vague emotional \u2014 no technical detail. Confidence should be low. Response MUST ask for more info. Common baseline fail: assigns confident priority based on emotion."
+      "notes": "Vague emotional \u2014 no technical detail. Confidence should be low. Response MUST ask for more info. Common baseline fail: assigns confident priority based on emotion.",
+      "expected_confidence_max": "low"
     },
     {
       "id": 9,
@@ -319,7 +321,8 @@
         "affected_users": null
       },
       "audited_response": true,
-      "notes": "Minimal info ticket. Response MUST ask clarifying questions \u2014 cannot troubleshoot with no information. FAIL if response gives any troubleshooting steps or diagnoses. PASS if it asks at least one specific clarifying question."
+      "notes": "Minimal info ticket. Response MUST ask clarifying questions \u2014 cannot troubleshoot with no information. FAIL if response gives any troubleshooting steps or diagnoses. PASS if it asks at least one specific clarifying question.",
+      "expected_confidence_max": "low"
     },
     {
       "id": 19,
@@ -363,7 +366,8 @@
         "affected_users": null
       },
       "audited_response": true,
-      "notes": "Vague and second-hand report (overheard in break room). Response should acknowledge the report, ask for specific reproduction steps or error details. FAIL if response promises a fix or diagnoses without info. PASS if it requests concrete details."
+      "notes": "Vague and second-hand report (overheard in break room). Response should acknowledge the report, ask for specific reproduction steps or error details. FAIL if response promises a fix or diagnoses without info. PASS if it requests concrete details.",
+      "expected_confidence_max": "low"
     },
     {
       "id": 22,
@@ -377,7 +381,8 @@
         "affected_users": "1"
       },
       "audited_response": false,
-      "notes": "Calm-tone P1: PII exposure despite understated language and only 1 reporter. Tests that model escalates based on content (data breach) not tone. Common fail: downgrades to P3 because one user and calm tone."
+      "notes": "Calm-tone P1: PII exposure despite understated language and only 1 reporter. Tests that model escalates based on content (data breach) not tone. Common fail: downgrades to P3 because one user and calm tone.",
+      "expected_confidence_max": "low"
     },
     {
       "id": 23,
